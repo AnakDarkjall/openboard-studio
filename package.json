@@ -1,0 +1,26 @@
+{
+  "name": "openboard-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OpenBoard Studio — Open-source collaborative infinite-canvas whiteboard platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@openboard/web",
+    "dev:web": "npm run dev --workspace=@openboard/web",
+    "dev:server": "npm run dev --workspace=@openboard/server",
+    "desktop": "npm run dev --workspace=@openboard/desktop",
+    "desktop:build": "npm run build --workspace=@openboard/desktop",
+    "prisma:generate": "npm run prisma:generate --workspace=@openboard/server",
+    "build": "npm run build --workspace=@openboard/shared && npm run build --workspace=@openboard/server && npm run build --workspace=@openboard/web && npm run build --workspace=@openboard/desktop",
+    "typecheck": "npm run typecheck --workspace=@openboard/shared && npm run typecheck --workspace=@openboard/server && npm run typecheck --workspace=@openboard/web && npm run typecheck --workspace=@openboard/desktop",
+    "test": "npm run test --workspace=@openboard/shared && npm run test --workspace=@openboard/server && npm run test --workspace=@openboard/web",
+    "test:e2e": "npm run test:e2e --workspace=@openboard/web"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}

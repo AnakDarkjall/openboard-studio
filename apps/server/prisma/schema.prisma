@@ -1,0 +1,289 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum BoardRole {
+  OWNER
+  ADMIN
+  EDITOR
+  COMMENTER
+  VIEWER
+}
+
+model User {
+  id           String            @id @default(uuid())
+  email        String            @unique
+  passwordHash String            @map("password_hash")
+  displayName  String            @map("display_name")
+  avatarUrl    String?           @map("avatar_url")
+  accentColor  String            @default("#4f46e5") @map("accent_color")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  workspaces          WorkspaceMember[]
+  boardsOwned         Board[]              @relation("BoardOwner")
+  boardMembers        BoardMember[]
+  assets              Asset[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model Workspace {
+  id          String            @id @default(uuid())
+  name        String
+  slug        String            @unique
+  accentColor String            @default("#4f46e5") @map("accent_color")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  members WorkspaceMember[]
+  folders Folder[]
+  boards  Board[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  workspaceId String        @map("workspace_id")
+  userId      String        @map("user_id")
+  role        WorkspaceRole @default(MEMBER)
+  joinedAt    DateTime      @default(now()) @map("joined_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model Folder {
+  id          String   @id @default(uuid())
+  workspaceId String   @map("workspace_id")
+  name        String
+  color       String   @default("#4f46e5")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  boards    Board[]
+
+  @@index([workspaceId])
+  @@map("folders")
+}
+
+model Board {
+  id              String   @id @default(uuid())
+  workspaceId     String   @map("workspace_id")
+  folderId        String?  @map("folder_id")
+  ownerId         String?  @map("owner_id")
+  title           String   @default("Untitled Board")
+  description     String   @default("")
+  templateId      String   @default("blank") @map("template_id")
+  isFavorite      Boolean  @default(false) @map("is_favorite")
+  thumbnailAccent String   @default("#4f46e5") @map("thumbnail_accent")
+  thumbnailBlocks Json     @default("[]") @map("thumbnail_blocks")
+  objectCount     Int      @default(0) @map("object_count")
+  documentJson    Json     @default("{}") @map("document_json")
+  yjsState        Bytes?   @map("yjs_state")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  lastOpenedAt    DateTime @default(now()) @map("last_opened_at")
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folder    Folder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  owner     User?            @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  members        BoardMember[]
+  links          BoardShareLink[]
+  snapshots      BoardSnapshot[]
+  updates        BoardUpdate[]
+  assets         Asset[]
+  comments       Comment[]
+  votingSessions VotingSession[]
+
+  @@index([workspaceId, updatedAt(sort: Desc)])
+  @@index([folderId])
+  @@map("boards")
+}
+
+model BoardMember {
+  boardId   String    @map("board_id")
+  userId    String    @map("user_id")
+  role      BoardRole @default(VIEWER)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([boardId, userId])
+  @@map("board_members")
+}
+
+model BoardShareLink {
+  id          String    @id @default(uuid())
+  boardId     String    @map("board_id")
+  token       String    @unique
+  role        BoardRole @default(VIEWER)
+  allowGuests Boolean   @default(true) @map("allow_guests")
+  expiresAt   DateTime? @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+  @@map("board_share_links")
+}
+
+model BoardSnapshot {
+  id            String   @id @default(uuid())
+  boardId       String   @map("board_id")
+  version       Int
+  label         String?
+  createdByName String   @default("System") @map("created_by_name")
+  objectCount   Int      @default(0) @map("object_count")
+  yjsState      Bytes?   @map("yjs_state")
+  jsonBackup    Json?    @map("json_backup")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, version(sort: Desc)])
+  @@map("board_snapshots")
+}
+
+model BoardUpdate {
+  id              BigInt   @id @default(autoincrement())
+  boardId         String   @map("board_id")
+  snapshotVersion Int      @map("snapshot_version")
+  updateData      Bytes    @map("update_data")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId, snapshotVersion, id])
+  @@map("board_updates")
+}
+
+model Asset {
+  id         String   @id @default(uuid())
+  boardId    String   @map("board_id")
+  uploadedBy String?  @map("uploaded_by")
+  storageKey String   @unique @map("storage_key")
+  fileName   String   @map("file_name")
+  mimeType   String   @map("mime_type")
+  byteSize   Int      @map("byte_size")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [uploadedBy], references: [id], onDelete: SetNull)
+
+  @@index([boardId])
+  @@map("assets")
+}
+
+model Comment {
+  id             String            @id @default(uuid())
+  boardId        String            @map("board_id")
+  parentId       String?           @map("parent_id")
+  authorId       String?           @map("author_id")
+  authorName     String            @map("author_name")
+  authorColor    String            @default("#4f46e5") @map("author_color")
+  targetObjectId String?           @map("target_object_id")
+  worldX         Float             @map("world_x")
+  worldY         Float             @map("world_y")
+  body           String
+  resolvedAt     DateTime?         @map("resolved_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  board     Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  reactions CommentReaction[]
+
+  @@index([boardId, resolvedAt])
+  @@map("comments")
+}
+
+model CommentReaction {
+  commentId String   @map("comment_id")
+  actorKey  String   @map("actor_key")
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, actorKey, emoji])
+  @@map("comment_reactions")
+}
+
+model VotingSession {
+  id           String    @id @default(uuid())
+  boardId      String    @map("board_id")
+  createdBy    String?   @map("created_by")
+  title        String
+  votesPerUser Int       @default(3) @map("votes_per_user")
+  isAnonymous  Boolean   @default(false) @map("is_anonymous")
+  status       String    @default("active")
+  closedAt     DateTime? @map("closed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  votes Vote[]
+
+  @@index([boardId, createdAt(sort: Desc)])
+  @@map("voting_sessions")
+}
+
+model Vote {
+  id             String   @id @default(uuid())
+  sessionId      String   @map("session_id")
+  actorKey       String   @map("actor_key")
+  targetObjectId String   @map("target_object_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  session VotingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, actorKey])
+  @@map("votes")
+}
